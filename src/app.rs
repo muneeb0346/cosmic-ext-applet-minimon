@@ -321,7 +321,7 @@ pub enum Message {
     ToggleDisableOnBattery(String, bool),
     SysmonSelect(usize),
 
-    ToggleContentMaster(ContentType, bool),
+    ToggleContentEnabled(ContentType, bool),
 
     ContentOrderReordered(Vec<ContentType>),
 }
@@ -483,19 +483,19 @@ impl cosmic::Application for Minimon {
         let mut elements: Vec<Element<Message>> = Vec::new();
 
         // If the applet is not visible, return an icon button to toggle the popup
-        let any_master_on = self
+        let any_enabled_on = self
             .config
             .content_order
             .order
             .iter()
-            .any(|content| self.config.content_master_enabled(content));
+            .any(|content| self.config.content_enabled(content));
 
-        if !self.data_is_visible || !any_master_on {
+        if !self.data_is_visible || !any_enabled_on {
             elements.extend(self.simple_ui());
         } else {
             let mut content_elements: Vec<Element<Message>> = Vec::new();
             for content in &self.config.content_order.order {
-                if !self.config.content_master_enabled(content) {
+                if !self.config.content_enabled(content) {
                     continue;
                 }
                 match content {
@@ -1387,9 +1387,9 @@ impl cosmic::Application for Minimon {
                 }
             }
 
-            Message::ToggleContentMaster(content, enabled) => {
-                info!("Message::ToggleContentMaster({content:?}, {enabled:?})");
-                self.config.set_content_master_enabled(&content, enabled);
+            Message::ToggleContentEnabled(content, enabled) => {
+                info!("Message::ToggleContentEnabled({content:?}, {enabled:?})");
+                self.config.set_content_enabled(&content, enabled);
                 if !enabled {
                     // A newly disabled entry heads the disabled group that
                     // is listed after every enabled one.
@@ -1791,7 +1791,7 @@ impl Minimon {
         let mut order = settings::section().title(fl!("content-order"));
 
         // Entries for hardware that is not present are left out. Enabled
-        // entries come first in their configured order, master-disabled ones
+        // entries come first in their configured order, enabled-disabled ones
         // last, and only enabled rows can be dragged to reorder. Each row
         // carries the same master switch as the sensor's own settings page,
         // so the two stay in sync.
@@ -1822,7 +1822,7 @@ impl Minimon {
                 Some((content.clone(), label))
             })
             .collect();
-        visible.sort_by_key(|(content, _)| !self.config.content_master_enabled(content));
+        visible.sort_by_key(|(content, _)| !self.config.content_enabled(content));
 
         // The reorderable list is a single section item, so it misses the
         // padding, minimum height and divider the section gives every other
@@ -1830,7 +1830,7 @@ impl Minimon {
         // supplies the horizontal padding, hence the zero there.
         let mut reorderable = widget::reorderable_flex_row(Message::ContentOrderReordered);
         for (position, (content, label)) in visible.iter().enumerate() {
-            let enabled = self.config.content_master_enabled(content);
+            let enabled = self.config.content_enabled(content);
 
             let row = widget::row::with_capacity(4)
                 .push(content_order_drag_handle())
@@ -1838,7 +1838,7 @@ impl Minimon {
                 .push(widget::space::horizontal())
                 .push(widget::toggler(enabled).on_toggle({
                     let content = *content;
-                    move |toggled| Message::ToggleContentMaster(content, toggled)
+                    move |toggled| Message::ToggleContentEnabled(content, toggled)
                 }))
                 .align_y(Alignment::Center)
                 .spacing(cosmic::theme::spacing().space_xxs)
@@ -1871,24 +1871,13 @@ impl Minimon {
             .push(order)
     }
 
-    fn content_master_row(&self, content: ContentType) -> Element<'_, Message> {
-        let label = match content {
-            ContentType::CpuUsage => fl!("settings-cpu"),
-            ContentType::CpuTemp => fl!("settings-cpu-temperature"),
-            ContentType::SystemLoad => fl!("sensor-system-load"),
-            ContentType::MemoryUsage => fl!("settings-memory"),
-            ContentType::NetworkUsage => fl!("settings-network"),
-            ContentType::DiskUsage => fl!("settings-disks"),
-            ContentType::GpuInfo => fl!("settings-gpu"),
-            ContentType::GpuUsage => fl!("tab-gpu-load"),
-            ContentType::GpuTemp => fl!("sensor-gpu-temp"),
-            ContentType::GpuVram => fl!("tab-vram-load"),
-        };
+    fn content_enabled_row(&self, content: ContentType) -> Element<'_, Message> {
+        let label = fl!("enabled");
 
         settings::section()
             .add(settings::item::builder(label).toggler(
-                self.config.content_master_enabled(&content),
-                move |toggled| Message::ToggleContentMaster(content.clone(), toggled),
+                self.config.content_enabled(&content),
+                move |toggled| Message::ToggleContentEnabled(content.clone(), toggled),
             ))
             .into()
     }
@@ -1905,8 +1894,8 @@ impl Minimon {
                 ],
                 Minimon::chart_preview(self.cputemp.chart(ui::PREVIEW_SIZE, ui::PREVIEW_SIZE)),
                 {
-                    let mut sections = vec![self.content_master_row(ContentType::CpuTemp)];
-                    if self.config.content_master_enabled(&ContentType::CpuTemp) {
+                    let mut sections = vec![self.content_enabled_row(ContentType::CpuTemp)];
+                    if self.config.content_enabled(&ContentType::CpuTemp) {
                         sections.push(self.cputemp.settings_ui());
                     }
                     sections
@@ -1945,8 +1934,8 @@ impl Minimon {
             ],
             preview,
             {
-                let mut sections = vec![self.content_master_row(ContentType::CpuUsage)];
-                if self.config.content_master_enabled(&ContentType::CpuUsage) {
+                let mut sections = vec![self.content_enabled_row(ContentType::CpuUsage)];
+                if self.config.content_enabled(&ContentType::CpuUsage) {
                     sections.push(self.cpu.settings_ui());
                 }
                 sections
@@ -1984,9 +1973,9 @@ impl Minimon {
                     )))
                     .spacing(cosmic::theme::spacing().space_xxs),
             )
-            .push(self.content_master_row(ContentType::SystemLoad))
+            .push(self.content_enabled_row(ContentType::SystemLoad))
             .push(widget::text::caption(fl!("system-load-chart-description")));
-        if self.config.content_master_enabled(&ContentType::SystemLoad) {
+        if self.config.content_enabled(&ContentType::SystemLoad) {
             content = content.push(self.systemload.settings_ui());
         }
         content
@@ -2012,8 +2001,8 @@ impl Minimon {
             values,
             Minimon::chart_preview(self.memory.chart(ui::PREVIEW_SIZE, ui::PREVIEW_SIZE)),
             {
-                let mut sections = vec![self.content_master_row(ContentType::MemoryUsage)];
-                if self.config.content_master_enabled(&ContentType::MemoryUsage) {
+                let mut sections = vec![self.content_enabled_row(ContentType::MemoryUsage)];
+                if self.config.content_enabled(&ContentType::MemoryUsage) {
                     sections.push(self.memory.settings_ui());
                 }
                 sections.push(widget::text::caption(fl!("allocated-explanation")).into());
@@ -2095,8 +2084,8 @@ impl Minimon {
             values,
             Minimon::chart_preview(network.chart(ui::PREVIEW_SIZE, ui::PREVIEW_SIZE)),
             {
-                let mut sections = vec![self.content_master_row(ContentType::NetworkUsage)];
-                if self.config.content_master_enabled(&ContentType::NetworkUsage) {
+                let mut sections = vec![self.content_enabled_row(ContentType::NetworkUsage)];
+                if self.config.content_enabled(&ContentType::NetworkUsage) {
                     sections.push(network.settings_ui());
                     sections.push(device.into());
                 }
@@ -2172,8 +2161,8 @@ impl Minimon {
             values,
             Minimon::chart_preview(disk.chart(ui::PREVIEW_SIZE, ui::PREVIEW_SIZE)),
             {
-                let mut sections = vec![self.content_master_row(ContentType::DiskUsage)];
-                if self.config.content_master_enabled(&ContentType::DiskUsage) {
+                let mut sections = vec![self.content_enabled_row(ContentType::DiskUsage)];
+                if self.config.content_enabled(&ContentType::DiskUsage) {
                     sections.push(disk.settings_ui());
                     sections.push(device.into());
                 }
@@ -2223,8 +2212,8 @@ impl Minimon {
             ],
             preview,
             {
-                let mut sections = vec![self.content_master_row(master)];
-                if self.config.content_master_enabled(&master) {
+                let mut sections = vec![self.content_enabled_row(master)];
+                if self.config.content_enabled(&master) {
                     sections.push(section);
                     sections.push(gpu.settings_device_ui(config));
                 }
@@ -2747,7 +2736,7 @@ impl Minimon {
                 && config.usage.value_visible()
                 && config.vram.value_visible()
                 && (tab.is_none()
-                    || self.config.content_master_enabled(&ContentType::GpuVram));
+                    || self.config.content_enabled(&ContentType::GpuVram));
 
             if stacked_values {
                 let gpu_values = vec![
@@ -2903,32 +2892,32 @@ impl Minimon {
         // Update everything if popup open
         let all = self.popup.is_some();
 
-        if self.config.content_master_enabled(&ContentType::CpuUsage)
+        if self.config.content_enabled(&ContentType::CpuUsage)
             && (all || self.config.cpu.visible())
         {
             self.cpu.update();
         }
 
-        if self.config.content_master_enabled(&ContentType::CpuTemp)
+        if self.config.content_enabled(&ContentType::CpuTemp)
             && (all || self.config.cputemp.visible())
         {
             self.cputemp.update();
         }
 
-        if self.config.content_master_enabled(&ContentType::SystemLoad)
+        if self.config.content_enabled(&ContentType::SystemLoad)
             && (all || self.config.systemload.visible())
         {
             self.systemload.update();
         }
 
-        if self.config.content_master_enabled(&ContentType::MemoryUsage)
+        if self.config.content_enabled(&ContentType::MemoryUsage)
             && (all || self.config.memory.visible())
         {
             self.memory.update();
         }
 
         let combined_network = self.config.network1.variant == NetworkVariant::Combined;
-        if self.config.content_master_enabled(&ContentType::NetworkUsage)
+        if self.config.content_enabled(&ContentType::NetworkUsage)
             && (all
                 || (combined_network && self.config.network1.visible())
                 || (!combined_network
@@ -2940,7 +2929,7 @@ impl Minimon {
 
         let combined_disks = self.config.disks1.variant == DisksVariant::Combined;
 
-        if self.config.content_master_enabled(&ContentType::DiskUsage)
+        if self.config.content_enabled(&ContentType::DiskUsage)
             && (all
                 || (combined_disks && self.config.disks1.visible())
                 || (!combined_disks
@@ -2953,10 +2942,10 @@ impl Minimon {
         for gpu in &mut self.gpus.values_mut() {
             if let Some(g) = self.config.gpus.get(&gpu.id())
                 && (all || g.is_visible())
-                && (self.config.content_master_enabled(&ContentType::GpuUsage)
-                    || self.config.content_master_enabled(&ContentType::GpuTemp)
-                    || self.config.content_master_enabled(&ContentType::GpuVram)
-                    || self.config.content_master_enabled(&ContentType::GpuInfo))
+                && (self.config.content_enabled(&ContentType::GpuUsage)
+                    || self.config.content_enabled(&ContentType::GpuTemp)
+                    || self.config.content_enabled(&ContentType::GpuVram)
+                    || self.config.content_enabled(&ContentType::GpuInfo))
             {
                 if all && !gpu.is_active() {
                     gpu.restart();

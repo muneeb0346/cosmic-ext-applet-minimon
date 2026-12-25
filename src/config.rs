@@ -979,7 +979,7 @@ pub struct MinimonConfig {
     pub disks2: DisksConfig,
 
     #[serde(default)]
-    pub content_master: BTreeMap<ContentType, bool>,
+    pub enabled_content: BTreeMap<ContentType, bool>,
 
     pub gpus: HashMap<String, GpuConfig>,
 
@@ -991,12 +991,12 @@ pub struct MinimonConfig {
 }
 
 impl MinimonConfig {
-    pub fn content_master_enabled(&self, content: &ContentType) -> bool {
-        self.content_master.get(content).copied().unwrap_or(true)
+    pub fn content_enabled(&self, content: &ContentType) -> bool {
+        self.enabled_content.get(content).copied().unwrap_or(true)
     }
 
-    pub fn set_content_master_enabled(&mut self, content: &ContentType, enabled: bool) {
-        self.content_master.insert(content.clone(), enabled);
+    pub fn set_content_enabled(&mut self, content: &ContentType, enabled: bool) {
+        self.enabled_content.insert(content.clone(), enabled);
     }
 
     /// Move a just-disabled entry to the head of the disabled group, ahead of
@@ -1012,7 +1012,7 @@ impl MinimonConfig {
         // now, so it has to be skipped when looking for the head.
         let Some(mut to) = order
             .iter()
-            .position(|entry| entry != content && !self.content_master_enabled(entry))
+            .position(|entry| entry != content && !self.content_enabled(entry))
         else {
             return false;
         };
@@ -1041,7 +1041,7 @@ impl MinimonConfig {
         // now, so it has to be skipped when looking for the tail.
         let Some(last) = order
             .iter()
-            .rposition(|entry| entry != content && self.content_master_enabled(entry))
+            .rposition(|entry| entry != content && self.content_enabled(entry))
         else {
             return false;
         };
@@ -1059,13 +1059,13 @@ impl MinimonConfig {
     /// Expand the legacy single GPU master switch into its three tabs,
     /// carrying its value over to any tab that has no switch of its own yet.
     pub fn migrate_legacy_gpu_master(&mut self) {
-        if let Some(enabled) = self.content_master.remove(&ContentType::GpuInfo) {
+        if let Some(enabled) = self.enabled_content.remove(&ContentType::GpuInfo) {
             for tab in [
                 ContentType::GpuUsage,
                 ContentType::GpuTemp,
                 ContentType::GpuVram,
             ] {
-                self.content_master.entry(tab).or_insert(enabled);
+                self.enabled_content.entry(tab).or_insert(enabled);
             }
         }
     }
@@ -1097,7 +1097,7 @@ impl Default for MinimonConfig {
                 variant: DisksVariant::Read,
                 ..Default::default()
             },
-            content_master: BTreeMap::new(),
+            enabled_content: BTreeMap::new(),
             gpus: HashMap::new(),
             sysmon: None,
             panel_spacing: 3, // Slider setting for cosmic.space_xs()
@@ -1181,15 +1181,15 @@ mod tests {
     }
 
     #[test]
-    fn missing_content_master_entries_default_to_enabled() {
+    fn missing_enabled_content_entries_default_to_enabled() {
         let config = MinimonConfig::default();
-        assert!(config.content_master_enabled(&ContentType::CpuUsage));
-        assert!(config.content_master_enabled(&ContentType::GpuUsage));
+        assert!(config.content_enabled(&ContentType::CpuUsage));
+        assert!(config.content_enabled(&ContentType::GpuUsage));
 
         let mut config = MinimonConfig::default();
-        config.set_content_master_enabled(&ContentType::CpuUsage, false);
-        assert!(!config.content_master_enabled(&ContentType::CpuUsage));
-        assert!(config.content_master_enabled(&ContentType::GpuUsage));
+        config.set_content_enabled(&ContentType::CpuUsage, false);
+        assert!(!config.content_enabled(&ContentType::CpuUsage));
+        assert!(config.content_enabled(&ContentType::GpuUsage));
     }
 
     #[test]
@@ -1290,15 +1290,15 @@ mod tests {
     #[test]
     fn legacy_gpu_master_switch_carries_over_to_its_tabs() {
         let mut config = MinimonConfig::default();
-        config.set_content_master_enabled(&ContentType::GpuInfo, false);
-        config.set_content_master_enabled(&ContentType::GpuTemp, true);
+        config.set_content_enabled(&ContentType::GpuInfo, false);
+        config.set_content_enabled(&ContentType::GpuTemp, true);
         config.migrate_legacy_gpu_master();
 
-        assert!(!config.content_master_enabled(&ContentType::GpuUsage));
+        assert!(!config.content_enabled(&ContentType::GpuUsage));
         // A tab with its own switch keeps it.
-        assert!(config.content_master_enabled(&ContentType::GpuTemp));
-        assert!(!config.content_master_enabled(&ContentType::GpuVram));
-        assert!(!config.content_master.contains_key(&ContentType::GpuInfo));
+        assert!(config.content_enabled(&ContentType::GpuTemp));
+        assert!(!config.content_enabled(&ContentType::GpuVram));
+        assert!(!config.enabled_content.contains_key(&ContentType::GpuInfo));
     }
 
     #[test]
@@ -1308,11 +1308,11 @@ mod tests {
         // GpuUsage, GpuTemp, GpuVram.
 
         // The first entry turned off has no disabled group to head yet.
-        config.set_content_master_enabled(&ContentType::DiskUsage, false);
+        config.set_content_enabled(&ContentType::DiskUsage, false);
         assert!(!config.move_to_disabled_start(&ContentType::DiskUsage));
 
         // The next one turned off lands ahead of it.
-        config.set_content_master_enabled(&ContentType::CpuUsage, false);
+        config.set_content_enabled(&ContentType::CpuUsage, false);
         assert!(config.move_to_disabled_start(&ContentType::CpuUsage));
         assert_eq!(
             config.content_order.order,
@@ -1330,7 +1330,7 @@ mod tests {
         );
 
         // And the next ahead of that one.
-        config.set_content_master_enabled(&ContentType::SystemLoad, false);
+        config.set_content_enabled(&ContentType::SystemLoad, false);
         assert!(config.move_to_disabled_start(&ContentType::SystemLoad));
         assert_eq!(
             config.content_order.order,
@@ -1354,14 +1354,14 @@ mod tests {
     #[test]
     fn enabling_content_moves_it_to_the_end_of_the_enabled_group() {
         let mut config = MinimonConfig::default();
-        config.set_content_master_enabled(&ContentType::DiskUsage, false);
+        config.set_content_enabled(&ContentType::DiskUsage, false);
         config.move_to_disabled_start(&ContentType::DiskUsage);
-        config.set_content_master_enabled(&ContentType::CpuUsage, false);
+        config.set_content_enabled(&ContentType::CpuUsage, false);
         config.move_to_disabled_start(&ContentType::CpuUsage);
         // Order is now CpuTemp, SystemLoad, Memory, Network, Cpu, Disk, Gpu,
         // with Cpu heading the disabled group ahead of Disk.
 
-        config.set_content_master_enabled(&ContentType::CpuUsage, true);
+        config.set_content_enabled(&ContentType::CpuUsage, true);
         assert!(config.move_to_enabled_end(&ContentType::CpuUsage));
         // Cpu is now after Gpu, the last entry that was already enabled, so
         // it ends the enabled group in the displayed (partitioned) order.
