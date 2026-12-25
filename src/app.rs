@@ -1390,14 +1390,6 @@ impl cosmic::Application for Minimon {
             Message::ToggleContentEnabled(content, enabled) => {
                 info!("Message::ToggleContentEnabled({content:?}, {enabled:?})");
                 self.config.set_content_enabled(&content, enabled);
-                if !enabled {
-                    // A newly disabled entry heads the disabled group that
-                    // is listed after every enabled one.
-                    self.config.move_to_disabled_start(&content);
-                } else {
-                    // A newly enabled entry ends the enabled group.
-                    self.config.move_to_enabled_end(&content);
-                }
                 self.save_config();
             }
             Message::ContentOrderReordered(visible_order) => {
@@ -1822,7 +1814,6 @@ impl Minimon {
                 Some((content.clone(), label))
             })
             .collect();
-        visible.sort_by_key(|(content, _)| !self.config.content_enabled(content));
 
         // The reorderable list is a single section item, so it misses the
         // padding, minimum height and divider the section gives every other
@@ -1857,11 +1848,7 @@ impl Minimon {
                     .width(Length::Fill),
             );
 
-            reorderable = if enabled {
-                reorderable.push(*content, child)
-            } else {
-                reorderable.push_locked(*content, child)
-            };
+            reorderable = reorderable.push(*content, child);
         }
         order = order.add(reorderable);
 
