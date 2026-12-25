@@ -1950,18 +1950,18 @@ impl Minimon {
                             self.systemload.chart(ui::PREVIEW_SIZE, ui::PREVIEW_SIZE),
                         ),
                     ))
+                    .push(cosmic::widget::text::caption(fl!(
+                        "system-load-description"
+                    )))
+                    .push(cosmic::widget::text::caption(format!(
+                        "{} {}",
+                        fl!("system-load-capacity"),
+                        self.systemload.capacity(),
+                    )))
                     .spacing(cosmic::theme::spacing().space_xxs),
             )
             .push(self.content_enabled_row(ContentType::SystemLoad));
         if self.config.content_enabled(&ContentType::SystemLoad) {
-            content = content.push(cosmic::widget::text::caption(fl!(
-                "system-load-description"
-            )));
-            content = content.push(cosmic::widget::text::caption(format!(
-                "{} {}",
-                fl!("system-load-capacity"),
-                self.systemload.capacity(),
-            )));
             content = content.push(self.systemload.settings_ui());
             content = content.push(widget::text::caption(fl!("system-load-chart-description")));
         }
