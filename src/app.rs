@@ -223,9 +223,8 @@ pub struct Minimon {
     value_temp_width: Option<f32>,
 }
 
-/// The three-bars grip at the left of a Content order row.
 fn content_order_drag_handle<'a>() -> Element<'a, Message> {
-    widget::icon::from_name("open-menu-symbolic")
+    widget::icon::from_name("grip-lines-symbolic")
         .symbolic(true)
         .size(16)
         .into()
